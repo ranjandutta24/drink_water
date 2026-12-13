@@ -159,24 +159,54 @@ class _ShellScreenState extends State<ShellScreen>
     // does not visibly freeze on the way out.
     final page = TickerMode(enabled: isCurrent || isLeaving, child: _pages[i]);
 
-    if (!isCurrent && !isLeaving) {
-      // Opacity 0 skips painting the subtree entirely, and IgnorePointer stops
-      // a hidden page from swallowing taps meant for the one on top.
-      return IgnorePointer(child: Opacity(opacity: 0, child: page));
-    }
-
+    // One wrapper shape for every slot in every state — hidden, leaving or
+    // arriving — and that is load-bearing twice over.
+    //
+    // It keeps pages alive. This used to return a bare IgnorePointer for hidden
+    // pages and an AnimatedBuilder for animating ones; a different widget type
+    // at the same position makes Flutter throw the subtree away, so every
+    // destination change rebuilt the page it opened from scratch, losing the
+    // dashboard's selected day, the report period and scroll positions.
+    //
+    // And it keeps accessibility stable. Hiding a page through opacity 0 also
+    // drops it from the semantics tree, so a fade crossing zero adds or removes
+    // the whole subtree mid-animation. When content inside is changing its own
+    // semantics on that same frame — the Steps page rolling its count up as it
+    // appears — recent Flutter fails the `!semantics.parentDataDirty` assertion
+    // and the page renders blank. So opacity here only ever paints
+    // (alwaysIncludeSemantics), and whether a page is in the semantics tree is
+    // decided by ExcludeSemantics, which flips once, on the navigation frame,
+    // before anything inside has started moving.
     return AnimatedBuilder(
       animation: _transition,
       child: page,
       builder: (context, child) {
-        if (isLeaving) {
-          return IgnorePointer(
-            child: Opacity(opacity: 1 - _outgoingFade.value, child: child),
-          );
+        final double opacity;
+        final double scale;
+        if (isCurrent) {
+          opacity = _incomingFade.value;
+          scale = _incomingScale.value;
+        } else if (isLeaving) {
+          opacity = 1 - _outgoingFade.value;
+          scale = 1;
+        } else {
+          // Opacity 0 skips painting the subtree entirely.
+          opacity = 0;
+          scale = 1;
         }
-        return Opacity(
-          opacity: _incomingFade.value,
-          child: Transform.scale(scale: _incomingScale.value, child: child),
+
+        return IgnorePointer(
+          // Only the destination takes taps; a hidden or leaving page must not
+          // swallow ones meant for the page on top.
+          ignoring: !isCurrent,
+          child: ExcludeSemantics(
+            excluding: !isCurrent,
+            child: Opacity(
+              opacity: opacity,
+              alwaysIncludeSemantics: true,
+              child: Transform.scale(scale: scale, child: child),
+            ),
+          ),
         );
       },
     );

@@ -147,30 +147,42 @@ class _WalkingHeroState extends State<WalkingHero>
                 ),
               ),
               const SizedBox(height: 4),
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: widget.steps.toDouble()),
-                duration: const Duration(milliseconds: 700),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) => Text(
-                  formatSteps(value.round()),
-                  style: textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1,
-                    height: 1.05,
-                    color: widget.dimmed ? palette.inkSoft : palette.ink,
-                    // Fixed-width digits, so the number does not shimmy sideways
-                    // as it rolls up.
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              // Announced once, as the real figure. The roll-up rewrites the
+              // text every frame for most of a second; left visible to
+              // accessibility, TalkBack would chase intermediate numbers and the
+              // semantics tree would churn the whole time.
+              Semantics(
+                label: '${formatSteps(widget.steps)} '
+                    '${widget.steps == 1 ? 'step' : 'steps'} today',
+                child: ExcludeSemantics(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: widget.steps.toDouble()),
+                    duration: const Duration(milliseconds: 700),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, _) => Text(
+                      formatSteps(value.round()),
+                      style: textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1,
+                        height: 1.05,
+                        color: widget.dimmed ? palette.inkSoft : palette.ink,
+                        // Fixed-width digits, so the number does not shimmy sideways
+                        // as it rolls up.
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ),
               ),
-              Text(
-                widget.steps == 1 ? 'step' : 'steps',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                  color: palette.inkSoft,
+              ExcludeSemantics(
+                child: Text(
+                  widget.steps == 1 ? 'step' : 'steps',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.4,
+                    color: palette.inkSoft,
+                  ),
                 ),
               ),
             ],
