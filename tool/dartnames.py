@@ -31,7 +31,9 @@ def declarations(code):
         found |= set(re.findall(pattern, code))
     # A member or local declaration is preceded on the same line by a type or a
     # modifier -- that is exactly what a bare call site lacks.
-    for prefix, name in re.findall(r'([\w>?\]]+)[ \t]+(_\w+)\s*[({;=,)]', code):
+    # The optional <...> admits generic methods, `Future<T?> _call<T>(`.
+    for prefix, name in re.findall(
+            r'([\w>?\]]+)[ \t]+(_\w+)\s*(?:<[^()]*?>)?\s*[({;=,)]', code):
         if prefix not in KEYWORDS:
             found.add(name)
     return found

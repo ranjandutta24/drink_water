@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The five top-level places the drawer can take you.
+/// The top-level places the drawer can take you.
 ///
 /// Order is the order they appear in the drawer, and the index is the slot in the
 /// shell's page stack, so the two can never drift apart.
@@ -8,6 +8,7 @@ enum ShellDestination {
   dashboard('Dashboard', Icons.dashboard_outlined, Icons.dashboard),
   water('Water', Icons.water_drop_outlined, Icons.water_drop),
   medicines('Medicines', Icons.medication_outlined, Icons.medication),
+  steps('Steps', Icons.directions_walk_outlined, Icons.directions_walk),
   reports('Reports', Icons.bar_chart_outlined, Icons.bar_chart),
   settings('Settings', Icons.settings_outlined, Icons.settings);
 

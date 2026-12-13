@@ -9,6 +9,7 @@ import '../services/notification_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../theme.dart' show AppFont;
+import 'step_tracker.dart';
 
 /// Single source of truth for the UI. Deliberately dependency-free —
 /// exposed through [AppScope] below instead of a state-management package.
@@ -37,6 +38,14 @@ class AppState extends ChangeNotifier {
     final notifications = NotificationService.instance;
     final state = AppState(storage, notifications);
     await state._load();
+
+    // Same rule as notifications below: steps are a feature, not the app. A
+    // device with no sensor or a broken channel still gets water and medicines.
+    try {
+      await StepTracker.instance.load();
+    } catch (error, stack) {
+      debugPrint('Step tracker failed at startup: $error\n$stack');
+    }
 
     // Notifications must never take the whole app down with them. A platform
     // problem here (a missing icon resource, a revoked permission, an OEM alarm
@@ -240,13 +249,16 @@ class AppState extends ChangeNotifier {
 
   // --- Backup ---------------------------------------------------------------
 
-  String exportJson() => BackupService.encode(
+  /// Async because the step history and the walk routes live on the native
+  /// side and have to be asked for.
+  Future<String> exportJson() async => BackupService.encode(
     settings: _settings,
     medicines: _medicines,
     waterLog: _waterLog,
     medicineLog: _medicineLog,
     themeMode: _themeMode,
     font: _font,
+    steps: await StepTracker.instance.exportBackup(),
   );
 
   /// [merge] keeps existing data and adds anything new; otherwise the backup
@@ -303,6 +315,13 @@ class AppState extends ChangeNotifier {
     await _storage.saveWaterLog(_waterLog);
     await _storage.saveMedicineLog(_medicineLog);
     await applySchedule();
+
+    // Last, and only when the file had a steps section: a backup from before
+    // steps existed must not wipe the step history in "replace" mode.
+    final steps = bundle.steps;
+    if (steps != null) {
+      await StepTracker.instance.importBackup(steps, merge: merge);
+    }
   }
 
   static String _intakeKey(MedicineIntake intake) =>
@@ -341,6 +360,7 @@ class AppState extends ChangeNotifier {
     _medicineLog = const [];
     notifyListeners();
     await _notifications.cancelAll();
+    await StepTracker.instance.eraseAll();
   }
 
   @override

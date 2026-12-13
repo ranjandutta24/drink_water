@@ -10,6 +10,31 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
+    <!-- Step counting. ACTIVITY_RECOGNITION is a runtime permission from Android
+         10 and guards the step counter sensor; it is also the prerequisite the
+         `health` foreground-service type demands on Android 14. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH"/>
+
+    <!-- Walk routes. Only "while using the app" access is asked for; the walk
+         service is started from the foreground, which is what lets it keep
+         receiving fixes with the screen off. No ACCESS_BACKGROUND_LOCATION. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+
+    <!-- Map tiles from OpenStreetMap. This has to be in the main manifest: the
+         Flutter template only adds INTERNET to the debug and profile manifests,
+         so without this line the map works in development and is blank in every
+         release build. Nothing else in the app uses the network. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Neither is required: a phone without a step counter or GPS still gets
+         water and medicines, and the Steps page says why it cannot count. -->
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+
     <application
         android:label="Drink Water"
         android:name="${applicationName}"
@@ -113,6 +138,52 @@
              exactly what keeps another app from logging a drink or a dose. -->
         <receiver
             android:name=".WidgetActionReceiver"
+            android:exported="false"/>
+
+        <receiver
+            android:name=".StepsWidgetProvider"
+            android:label="@string/widget_steps_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.DATE_CHANGED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_steps"/>
+        </receiver>
+
+        <!-- Counts steps with the app closed. See StepCounterService for why this
+             has to be a foreground service at all on Android 9 and later. -->
+        <service
+            android:name=".StepCounterService"
+            android:exported="false"
+            android:foregroundServiceType="health"/>
+
+        <!-- Records a walk's route while the user has one going. -->
+        <service
+            android:name=".WalkService"
+            android:exported="false"
+            android:foregroundServiceType="location"/>
+
+        <!-- Restarts the step counter after a reboot or an app update. Protected
+             system broadcasts reach an unexported receiver. -->
+        <receiver
+            android:name=".StepBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+
+        <!-- The "Finish walk" action on the recording notification. -->
+        <receiver
+            android:name=".WalkFinishReceiver"
             android:exported="false"/>
     </application>
 

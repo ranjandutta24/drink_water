@@ -1,5 +1,6 @@
 package com.example.drink_water
 
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.util.Log
@@ -8,7 +9,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Hosts the Flutter UI, a tiny sound channel, and the home screen widget refresh.
+ * Hosts the Flutter UI, a tiny sound channel, the step feature's channels (see
+ * [StepChannel]), and the home screen widget refresh.
  *
  * There is deliberately no widget method channel — see [refreshWidgets].
  *
@@ -22,11 +24,21 @@ import io.flutter.plugin.common.MethodChannel
  * when the user has turned that down.
  */
 class MainActivity : FlutterActivity() {
-    private companion object {
-        const val CHANNEL = "drink_water/sound"
+    companion object {
+        private const val CHANNEL = "drink_water/sound"
+
+        /**
+         * Set on the intents the step notifications and the steps widget open the
+         * app with, so a tap lands on the Steps page instead of the dashboard.
+         */
+        const val EXTRA_DESTINATION = "drink_water.destination"
+        const val DESTINATION_STEPS = "steps"
     }
 
     private var soundPool: SoundPool? = null
+
+    /** The step feature's channels; see [StepChannel]. */
+    private var steps: StepChannel? = null
 
     /** Non-zero once the asset has finished loading; SoundPool ids start at 1. */
     private var swallowId = 0
@@ -51,6 +63,29 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        steps?.dispose()
+        steps = StepChannel(this, flutterEngine.dartExecutor.binaryMessenger).also {
+            it.launchDestination = intent?.getStringExtra(EXTRA_DESTINATION)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // singleTop: a notification tap while the app is open arrives here, not
+        // in a new activity. Dart asks for it on the resume that follows.
+        intent.getStringExtra(EXTRA_DESTINATION)?.let { steps?.launchDestination = it }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        // super first: FlutterActivity forwards results to plugins (the
+        // notification plugin asks for POST_NOTIFICATIONS this way), and our own
+        // request codes are distinct from theirs.
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        steps?.onRequestPermissionsResult(requestCode)
     }
 
     /**
@@ -72,6 +107,7 @@ class MainActivity : FlutterActivity() {
             try {
                 WaterWidgetProvider.refreshAll(context)
                 MedicineWidgetProvider.refreshAll(context)
+                StepsWidgetProvider.refreshAll(context)
             } catch (error: Exception) {
                 // A launcher with no instances placed, or an unusual widget host,
                 // must not be able to take the app down over a cosmetic refresh.
@@ -94,6 +130,8 @@ class MainActivity : FlutterActivity() {
         // background trip would both truncate a sound still playing and leave the
         // first tap after each resume silent while the asset reloaded.
         releaseSoundPool()
+        steps?.dispose()
+        steps = null
         super.onDestroy()
     }
 

@@ -1,16 +1,20 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../models/water_log.dart';
 import '../models/water_settings.dart';
 import '../services/file_share_service.dart';
 import '../services/pdf_report_service.dart';
 import '../services/report_service.dart';
+import '../services/step_report.dart';
 import '../services/timeline_service.dart';
 import '../state/app_state.dart';
+import '../state/step_tracker.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 import '../widgets/shell_nav.dart';
+import 'walk_map_screen.dart';
 
 enum _Range { week, month }
 
@@ -128,6 +132,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
           _StreakPanel(service: service),
           const SizedBox(height: 16),
           _ExtremesPanel(report: report, settings: settings),
+          // Listens on its own so a live step count does not rebuild the water
+          // charts above it every second.
+          ListenableBuilder(
+            listenable: StepTracker.instance,
+            builder: (context, _) => _StepsPanel(
+              period: StepTracker.instance.report.period(report.start, report.end),
+              goal: StepTracker.instance.goal,
+              monthly: _range == _Range.month,
+            ),
+          ),
           if (state.medicineLog.isNotEmpty) ...[
             const SizedBox(height: 16),
             _MedicinePanel(state: state, report: report),
@@ -205,6 +219,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
           entries: state.waterLog,
           goalMl: state.settings.dailyGoalMl,
         ).currentStreak,
+        // The same dates as the report, so the PDF's step column lines up with
+        // its water rows.
+        steps: StepTracker.instance.report.period(report.start, report.end),
+        stepGoal: StepTracker.instance.goal,
+        use24h: state.settings.use24hClock,
       );
       final fileName = PdfReportService.suggestedFileName(report);
 
@@ -719,6 +738,253 @@ class _MedicinePanel extends StatelessWidget {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The period's steps, with the day's route a tap away.
+class _StepsPanel extends StatelessWidget {
+  const _StepsPanel({
+    required this.period,
+    required this.goal,
+    required this.monthly,
+  });
+
+  final StepPeriod period;
+  final int goal;
+  final bool monthly;
+
+  @override
+  Widget build(BuildContext context) {
+    final tracker = StepTracker.instance;
+    final hasData = period.total > 0 || period.walks.isNotEmpty;
+    // A phone that has never counted gets no empty chart in its reports.
+    if (!hasData && tracker.access != StepAccess.granted) {
+      return const SizedBox.shrink();
+    }
+
+    final palette = AppColors.of(context);
+    final best = period.best;
+    final elapsed = period.daysElapsed;
+    final routedDays = {
+      for (final walk in period.walks)
+        if (walk.hasRoute) walk.dayKey,
+    };
+
+    void openDay(StepDay day) {
+      final walks = tracker.walksOn(day.date).where((walk) => walk.hasRoute);
+      if (walks.isEmpty) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WalkMapScreen(day: day.date, initialWalkId: walks.first.id),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Steps', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              routedDays.isEmpty
+                  ? 'The dashed line is your ${formatSteps(goal)}-step goal.'
+                  : 'The dashed line is your ${formatSteps(goal)}-step goal. '
+                        'Days marked with a dot have a recorded route — tap one '
+                        'to see it.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: StatTile(value: formatSteps(period.total), label: 'total'),
+                ),
+                Expanded(
+                  child: StatTile(
+                    value: formatSteps(period.average),
+                    label: 'daily average',
+                  ),
+                ),
+                Expanded(
+                  child: StatTile(
+                    value: elapsed == 0 ? '—' : '${period.goalDays}/$elapsed',
+                    label: 'goal days',
+                    color: palette.kelp,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 170,
+              child: _StepBars(
+                period: period,
+                goal: goal,
+                monthly: monthly,
+                routedDays: routedDays,
+                onTap: openDay,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              [
+                if (best != null)
+                  'Best day ${formatDayLabel(best.date)}, ${formatSteps(best.steps)} steps',
+                '≈ ${formatDistance(period.estimatedMetres)} on foot',
+                if (period.walks.isNotEmpty)
+                  '${period.walks.length} recorded '
+                      '${period.walks.length == 1 ? 'walk' : 'walks'}, '
+                      '${formatDistance(period.walkedMetres)}',
+              ].join(' · '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepBars extends StatelessWidget {
+  const _StepBars({
+    required this.period,
+    required this.goal,
+    required this.monthly,
+    required this.routedDays,
+    required this.onTap,
+  });
+
+  final StepPeriod period;
+  final int goal;
+  final bool monthly;
+  final Set<String> routedDays;
+  final ValueChanged<StepDay> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    final days = period.days;
+    final top = (period.peak > goal ? period.peak : goal).toDouble();
+    final maxValue = (top <= 0 ? 1.0 : top) * 1.18;
+
+    return BarChart(
+      BarChartData(
+        maxY: maxValue,
+        alignment: monthly
+            ? BarChartAlignment.spaceBetween
+            : BarChartAlignment.spaceAround,
+        barTouchData: BarTouchData(
+          touchCallback: (event, response) {
+            if (event is! FlTapUpEvent) return;
+            final index = response?.spot?.touchedBarGroupIndex;
+            if (index == null || index < 0 || index >= days.length) return;
+            onTap(days[index]);
+          },
+          touchTooltipData: BarTouchTooltipData(
+            getTooltipColor: (_) => palette.ink,
+            getTooltipItem: (group, groupIndex, rod, rodIndex) {
+              final day = days[group.x];
+              return BarTooltipItem(
+                '${formatDayLabel(day.date)}\n${formatSteps(day.steps)} steps',
+                TextStyle(color: palette.panel, fontSize: 12),
+              );
+            },
+          ),
+        ),
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: maxValue / 3,
+          getDrawingHorizontalLine: (_) =>
+              FlLine(color: palette.hairline, strokeWidth: 1),
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          topTitles: const AxisTitles(),
+          rightTitles: const AxisTitles(),
+          leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 34,
+              getTitlesWidget: (value, meta) {
+                final index = value.toInt();
+                if (index < 0 || index >= days.length) {
+                  return const SizedBox.shrink();
+                }
+                final day = days[index];
+                final routed = routedDays.contains(WaterEntry.dayKeyFor(day.date));
+                final dayNumber = index + 1;
+                final labelled = !monthly || dayNumber == 1 || dayNumber % 5 == 0;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        labelled
+                            ? (monthly ? '${day.date.day}' : weekdayShort(day.date))
+                            : '',
+                        style: TextStyle(
+                          fontSize: monthly ? 11 : 11.5,
+                          fontWeight: _isToday(day.date)
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: _isToday(day.date)
+                              ? palette.aquaDeep
+                              : palette.inkSoft,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      // The route marker: small enough to sit under a month of
+                      // bars, there so the tap has somewhere to point.
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: routed ? palette.kelp : Colors.transparent,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        extraLinesData: ExtraLinesData(
+          horizontalLines: [
+            if (goal > 0)
+              HorizontalLine(
+                y: goal.toDouble(),
+                color: palette.kelp.withValues(alpha: 0.7),
+                strokeWidth: 1.4,
+                dashArray: const [5, 4],
+              ),
+          ],
+        ),
+        barGroups: [
+          for (var i = 0; i < days.length; i++)
+            BarChartGroupData(
+              x: i,
+              barRods: [
+                BarChartRodData(
+                  toY: days[i].steps.toDouble(),
+                  width: monthly ? 6 : 20,
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(monthly ? 3 : 6),
+                  ),
+                  color: days[i].goalMet ? palette.kelp : palette.aqua,
+                ),
+              ],
+            ),
         ],
       ),
     );

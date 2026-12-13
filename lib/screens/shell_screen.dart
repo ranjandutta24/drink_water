@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
+import '../state/step_tracker.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/shell_nav.dart';
 import 'dashboard_screen.dart';
@@ -8,8 +9,9 @@ import 'home_screen.dart';
 import 'medicines_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
+import 'steps_screen.dart';
 
-/// Five destinations reached from the side drawer, each a full screen. All of
+/// The destinations reached from the side drawer, each a full screen. All of
 /// them stay alive so the reports keep their selected period — and the dashboard
 /// its selected day — while the user checks something else.
 class ShellScreen extends StatefulWidget {
@@ -56,6 +58,7 @@ class _ShellScreenState extends State<ShellScreen>
     DashboardScreen(),
     HomeScreen(),
     MedicinesScreen(),
+    StepsScreen(),
     ReportsScreen(),
     SettingsScreen(),
   ];
@@ -73,6 +76,19 @@ class _ShellScreenState extends State<ShellScreen>
         setState(() => _leaving = _current);
       }
     });
+    // After the first frame, so a step-notification tap that cold-started the
+    // app can switch page without fighting the initial build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onForeground());
+  }
+
+  /// Takes a fresh step reading and honours a notification or widget tap that
+  /// asked for the Steps page.
+  Future<void> _onForeground() async {
+    final tracker = StepTracker.instance;
+    final destination = await tracker.takeLaunchDestination();
+    if (!mounted) return;
+    if (destination == 'steps') _go(ShellDestination.steps);
+    await tracker.resume();
   }
 
   @override
@@ -115,9 +131,19 @@ class _ShellScreenState extends State<ShellScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      // Pick up anything logged from a notification while the app was closed.
-      AppScope.read(context).consumePendingBackgroundWrites();
+    switch (state) {
+      case AppLifecycleState.resumed:
+        // Pick up anything logged from a notification while the app was closed.
+        AppScope.read(context).consumePendingBackgroundWrites();
+        _onForeground();
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        // The live sensor stream and the walk polling are for the screen only;
+        // the background service, if on, carries on counting.
+        StepTracker.instance.pause();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/water_settings.dart';
 import '../utils/format.dart';
 import 'report_service.dart';
+import 'step_report.dart';
 import 'timeline_service.dart';
 
 /// Builds the weekly / monthly report as a PDF, entirely on device.
@@ -30,7 +31,14 @@ class PdfReportService {
     required WaterSettings settings,
     List<AdherenceRow> adherence = const [],
     int currentStreak = 0,
+    StepPeriod? steps,
+    int stepGoal = 0,
+    bool use24h = false,
   }) async {
+    // Left out entirely for a phone that has never counted, rather than printing
+    // a page of zeroes that reads like a week spent in bed.
+    final stepPeriod =
+        steps != null && (steps.total > 0 || steps.walks.isNotEmpty) ? steps : null;
     final theme = await _theme();
     final document = pw.Document(
       title: 'Hydration report — ${report.label}',
@@ -61,7 +69,17 @@ class PdfReportService {
           pw.SizedBox(height: 26),
           _sectionTitle('Day by day'),
           pw.SizedBox(height: 10),
-          _dayTable(report, settings),
+          _dayTable(report, settings, stepPeriod),
+          if (stepPeriod != null) ...[
+            pw.SizedBox(height: 26),
+            _sectionTitle('Steps'),
+            pw.SizedBox(height: 12),
+            _stepSummary(stepPeriod, stepGoal),
+            if (stepPeriod.walks.isNotEmpty) ...[
+              pw.SizedBox(height: 14),
+              _walkTable(stepPeriod, use24h),
+            ],
+          ],
           if (adherence.isNotEmpty) ...[
             pw.SizedBox(height: 26),
             _sectionTitle('Medicines'),
@@ -304,17 +322,86 @@ class PdfReportService {
     );
   }
 
-  static pw.Widget _dayTable(PeriodReport report, WaterSettings settings) {
+  /// [steps] adds a Steps column. Both lists cover the same dates in the same
+  /// order — the reports screen builds the step period from this report's own
+  /// start and end — so they are zipped by index.
+  static pw.Widget _dayTable(
+    PeriodReport report,
+    WaterSettings settings, [
+    StepPeriod? steps,
+  ]) {
+    // Null unless the two line up. A nullable local rather than a separate
+    // bool, because Dart only narrows the variable it actually tested.
+    final candidate = steps?.days;
+    final stepDays =
+        candidate != null && candidate.length == report.days.length ? candidate : null;
     return _table(
-      headers: const ['Date', 'Intake', 'Goal', 'Progress', ''],
+      headers: [
+        'Date',
+        'Intake',
+        'Goal',
+        'Progress',
+        '',
+        if (stepDays != null) 'Steps',
+      ],
       rows: [
-        for (final day in report.days)
+        for (var i = 0; i < report.days.length; i++)
           [
-            '${weekdayShort(day.date)} ${day.date.day} ${monthShort(day.date)}',
-            formatVolume(day.totalMl, settings),
-            day.goalMl <= 0 ? '—' : formatVolume(day.goalMl, settings),
-            day.goalMl <= 0 ? '—' : '${(day.progress * 100).round()}%',
-            day.goalMet ? 'Met' : '',
+            '${weekdayShort(report.days[i].date)} ${report.days[i].date.day} '
+                '${monthShort(report.days[i].date)}',
+            formatVolume(report.days[i].totalMl, settings),
+            report.days[i].goalMl <= 0
+                ? '—'
+                : formatVolume(report.days[i].goalMl, settings),
+            report.days[i].goalMl <= 0
+                ? '—'
+                : '${(report.days[i].progress * 100).round()}%',
+            report.days[i].goalMet ? 'Met' : '',
+            if (stepDays != null) formatSteps(stepDays[i].steps),
+          ],
+      ],
+    );
+  }
+
+  static pw.Widget _stepSummary(StepPeriod period, int goal) {
+    final elapsed = period.daysElapsed;
+    final best = period.best;
+    return pw.Row(
+      children: [
+        _figure('Total', formatSteps(period.total)),
+        _figure('Daily average', formatSteps(period.average)),
+        _figure(
+          'Goal met',
+          elapsed == 0 || goal <= 0
+              ? '—'
+              : '${period.goalDays} of $elapsed days',
+        ),
+        _figure(
+          'Best day',
+          best == null
+              ? '—'
+              : '${best.date.day} ${monthShort(best.date)} · '
+                    '${formatSteps(best.steps)}',
+        ),
+        _figure('Distance', '≈ ${formatDistance(period.estimatedMetres)}'),
+      ],
+    );
+  }
+
+  /// The recorded walks, oldest first so the table reads in date order.
+  static pw.Widget _walkTable(StepPeriod period, bool use24h) {
+    final walks = [...period.walks]..sort((a, b) => a.start.compareTo(b.start));
+    return _table(
+      headers: const ['Walk', 'Time', 'Distance', 'Steps', 'Pace'],
+      rows: [
+        for (final walk in walks)
+          [
+            '${weekdayShort(walk.start)} ${walk.start.day} ${monthShort(walk.start)}'
+                ' · ${formatClock(walk.start, use24h: use24h)}',
+            formatDuration(walk.duration),
+            formatDistance(walk.distanceM),
+            formatSteps(walk.steps),
+            formatPace(walk.distanceM, walk.duration) ?? '—',
           ],
       ],
     );

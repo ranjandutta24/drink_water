@@ -113,3 +113,58 @@ String formatClock(DateTime time, {bool use24h = false}) {
   if (hour == 0) hour = 12;
   return '$hour:${time.minute.toString().padLeft(2, '0')} $period';
 }
+
+// --- Steps -------------------------------------------------------------------
+
+/// `8,421`. Grouped by hand rather than through intl's NumberFormat, which is not
+/// a dependency of this app, and with a comma to match the native widget and
+/// notification, which format with Locale.US for their own reasons.
+String formatSteps(int steps) {
+  final digits = steps.abs().toString();
+  final buffer = StringBuffer(steps < 0 ? '-' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
+}
+
+/// `640 m`, `3.2 km`, `112 km` — the same thresholds as the native side.
+String formatDistance(double metres) {
+  if (!metres.isFinite || metres <= 0) return '0 m';
+  if (metres < 1000) return '${metres.round()} m';
+  if (metres < 100000) return '${(metres / 1000).toStringAsFixed(1)} km';
+  return '${(metres / 1000).round()} km';
+}
+
+/// `45 s`, `18 min`, `1 h 12 min` — for walk durations.
+String formatDuration(Duration duration) {
+  final seconds = duration.inSeconds;
+  if (seconds < 60) return '${seconds < 0 ? 0 : seconds} s';
+  final minutes = duration.inMinutes;
+  if (minutes < 60) return '$minutes min';
+  final hours = minutes ~/ 60;
+  final rest = minutes % 60;
+  return rest == 0 ? '$hours h' : '$hours h $rest min';
+}
+
+/// `12:30 /km`, or null when the walk is too short for a pace to mean anything.
+String? formatPace(double metres, Duration duration) {
+  if (metres < 50 || duration.inSeconds < 30) return null;
+  final secondsPerKm = (duration.inSeconds / (metres / 1000)).round();
+  // Slower than an hour a kilometre is standing about with the recorder on.
+  if (secondsPerKm > 3600) return null;
+  final minutes = secondsPerKm ~/ 60;
+  final seconds = (secondsPerKm % 60).toString().padLeft(2, '0');
+  return '$minutes:$seconds /km';
+}
+
+/// A running clock for a walk in progress: `4:07`, `1:02:45`.
+String formatStopwatch(Duration duration) {
+  final total = duration.inSeconds < 0 ? 0 : duration.inSeconds;
+  final hours = total ~/ 3600;
+  final minutes = (total % 3600) ~/ 60;
+  final seconds = (total % 60).toString().padLeft(2, '0');
+  if (hours == 0) return '$minutes:$seconds';
+  return '$hours:${minutes.toString().padLeft(2, '0')}:$seconds';
+}

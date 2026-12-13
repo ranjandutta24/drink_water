@@ -211,8 +211,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // --- Export ---------------------------------------------------------------
 
   Future<void> _exportToFile() async {
-    final json = AppScope.read(context).exportJson();
+    final state = AppScope.read(context);
     setState(() => _busy = true);
+    // Gathered before the try: the fallback below needs the same text.
+    final json = await state.exportJson();
     try {
       final bytes = Uint8List.fromList(utf8.encode(json));
       final fileName = BackupService.suggestedFileName();
@@ -256,13 +258,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _copyToClipboard() async {
-    final json = AppScope.read(context).exportJson();
+    final json = await AppScope.read(context).exportJson();
     await Clipboard.setData(ClipboardData(text: json));
     _snack('JSON copied to the clipboard');
   }
 
   Future<void> _previewJson() async {
-    final json = AppScope.read(context).exportJson();
+    final json = await AppScope.read(context).exportJson();
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -469,9 +471,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _confirmReset() async {
     final ok = await _confirm(
       title: 'Erase everything?',
-      message: 'All settings, medicines and history will be deleted from this '
-          'device, and every scheduled reminder cancelled. This cannot be '
-          'undone.',
+      message: 'All settings, medicines and history — drinks, doses, steps and '
+          'recorded walks — will be deleted from this device, and every '
+          'scheduled reminder cancelled. This cannot be undone.',
       action: 'Erase',
     );
     if (!ok) return;

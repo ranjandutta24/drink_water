@@ -36,6 +36,12 @@ dependencies:
   # The Android share sheet, used for the report PDF and the hydration card.
   share_plus: ^12.0.0
 
+  # The walk-route map. OpenStreetMap tiles, no API key and no account. The
+  # route itself is drawn by the app and never leaves the phone; only the tile
+  # images are fetched, which is the one network use in the whole app.
+  flutter_map: ^8.1.1
+  latlong2: ^0.9.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

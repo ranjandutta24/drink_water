@@ -5,6 +5,7 @@ import '../models/water_settings.dart';
 import '../services/report_service.dart';
 import '../services/timeline_service.dart';
 import '../state/app_state.dart';
+import '../state/step_tracker.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
@@ -12,6 +13,7 @@ import '../widgets/day_timeline_view.dart';
 import '../widgets/hydration_calendar.dart';
 import '../widgets/shell_nav.dart';
 import 'share_card_screen.dart';
+import 'walk_map_screen.dart';
 
 /// The home screen: pick a day, see what happened on it.
 ///
@@ -85,6 +87,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           const SizedBox(height: 18),
           _DaySummary(timeline: timeline, settings: settings),
+          // Its own listener: the count moves with every step while the app is
+          // open, and that must not rebuild the whole dashboard each time.
+          ListenableBuilder(
+            listenable: StepTracker.instance,
+            builder: (context, _) => _StepsSummary(
+              day: _selected,
+              isToday: _isToday,
+            ),
+          ),
           const SizedBox(height: 22),
           SectionHeader(
             title: _isToday ? 'Today' : formatDayLabel(_selected),
@@ -267,6 +278,118 @@ class _Figure extends StatelessWidget {
           ),
           Text(label, style: TextStyle(fontSize: 11, color: palette.inkSoft)),
         ],
+      ),
+    );
+  }
+}
+
+/// The selected day's steps, beside the water and doses above.
+///
+/// Tapping it goes where the detail is: the Steps page for today, the map for a
+/// past day that has a recorded route.
+class _StepsSummary extends StatelessWidget {
+  const _StepsSummary({required this.day, required this.isToday});
+
+  final DateTime day;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final tracker = StepTracker.instance;
+    final report = tracker.report;
+    final steps = report.stepsOn(day);
+    final walks = report.walksOn(day);
+    final access = tracker.access;
+
+    // Nothing to say on a phone that cannot count and has no history for the
+    // day — a tile reading "0 steps" there would only look broken. A phone that
+    // could count once access is given keeps the tile, as the way in.
+    final canCount = access == StepAccess.granted ||
+        access == StepAccess.needsPermission ||
+        access == StepAccess.blocked;
+    if (steps == 0 && walks.isEmpty && !canCount) return const SizedBox.shrink();
+
+    final palette = AppColors.of(context);
+    final goal = tracker.goal;
+    final progress = goal <= 0 ? 0.0 : (steps / goal).clamp(0.0, 1.0);
+    final met = goal > 0 && steps >= goal;
+    final routed = walks.where((walk) => walk.hasRoute).toList();
+    final walked = walks.fold(0.0, (sum, walk) => sum + walk.distanceM);
+
+    final String detail;
+    if (isToday && access != StepAccess.granted) {
+      detail = 'Tap to start counting steps';
+    } else if (walks.isEmpty) {
+      detail = '≈ ${formatDistance(report.metresFor(steps))} · '
+          '${met ? 'goal reached' : 'goal ${formatSteps(goal)}'}';
+    } else {
+      detail = '${walks.length} ${walks.length == 1 ? 'walk' : 'walks'} · '
+          '${formatDistance(walked)} recorded';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Panel(
+        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+        onTap: () {
+          if (!isToday && routed.isNotEmpty) {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => WalkMapScreen(day: day, initialWalkId: routed.first.id),
+              ),
+            );
+          } else {
+            ShellNav.maybeOf(context)?.go(ShellDestination.steps);
+          }
+        },
+        child: Row(
+          children: [
+            SizedBox(
+              width: 42,
+              height: 42,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox.expand(
+                    child: CircularProgressIndicator(
+                      value: progress,
+                      strokeWidth: 4.5,
+                      strokeCap: StrokeCap.round,
+                      backgroundColor: palette.kelp.withValues(alpha: 0.14),
+                      color: met ? palette.kelp : palette.aqua,
+                    ),
+                  ),
+                  Icon(Icons.directions_walk, size: 19, color: palette.kelp),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${formatSteps(steps)} steps',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              !isToday && routed.isNotEmpty ? Icons.map_outlined : Icons.chevron_right,
+              color: palette.inkSoft,
+            ),
+          ],
+        ),
       ),
     );
   }

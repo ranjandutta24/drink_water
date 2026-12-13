@@ -23,7 +23,10 @@ ThemeMode themeModeFromName(String? name) {
 }
 
 /// Everything lives on the device in SharedPreferences as JSON strings.
-/// There is deliberately no network layer anywhere in this app.
+/// There is deliberately no network layer for data anywhere in this app. The
+/// one thing fetched from the internet is map tiles for the walk-route screen;
+/// steps and routes themselves live on the native side (StepLedger.kt,
+/// WalkStore.kt) and never leave the phone either.
 class StorageService {
   StorageService(this._prefs);
 

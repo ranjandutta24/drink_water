@@ -30,4 +30,25 @@
     <string name="widget_gap_minutes">%1$d min</string>
     <string name="widget_gap_hours">%1$d h</string>
     <string name="widget_gap_hours_minutes">%1$d h %2$d min</string>
+
+    <!-- Steps widget. Figures arrive already formatted (grouped digits, the
+         user's own stride for the distance). -->
+    <string name="widget_steps_title">Steps today</string>
+    <string name="widget_steps_description">Today\'s step count and progress to your goal.</string>
+    <string name="widget_steps_detail">≈ %1$s · goal %2$s</string>
+    <string name="widget_steps_reached">Goal reached · ≈ %1$s</string>
+    <string name="widget_steps_needs_app">Open the app to start counting</string>
+    <string name="widget_steps_no_sensor">This phone has no step sensor</string>
+
+    <!-- Step notifications. Both channels are silent; see StepNotifications. -->
+    <string name="steps_channel_counter">Step counter</string>
+    <string name="steps_channel_counter_description">Keeps counting your steps while the app is closed. Silent, and you can turn it off in the app.</string>
+    <string name="steps_channel_walk">Walk recording</string>
+    <string name="steps_channel_walk_description">Shown while a walk\'s route is being recorded.</string>
+    <string name="steps_notification_title">%1$s steps today</string>
+    <string name="steps_notification_progress">%1$d%% of your %2$s goal</string>
+    <string name="steps_notification_reached">Goal of %1$s reached</string>
+    <string name="walk_notification_title">Recording your walk</string>
+    <string name="walk_notification_progress">%1$s · %2$s steps</string>
+    <string name="walk_notification_finish">Finish walk</string>
 </resources>

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart' show ThemeMode;
 
 import '../models/medicine.dart';
+import '../models/steps.dart';
 import '../models/water_log.dart';
 import '../models/water_settings.dart';
 import '../theme.dart' show AppFont;
@@ -18,7 +19,12 @@ class BackupBundle {
     required this.schemaVersion,
     this.themeMode,
     this.font,
+    this.steps,
   });
+
+  /// Null when the file predates step counting. Importing such a file leaves
+  /// the step history exactly as it is, even in "replace" mode.
+  final StepBackup? steps;
 
   /// Null when the file predates the appearance setting — in that case the
   /// current theme is left alone rather than reset to "system".
@@ -39,6 +45,13 @@ class BackupBundle {
     final parts = <String>[
       '${medicines.length} medicine${medicines.length == 1 ? '' : 's'}',
       '${waterLog.length} water entr${waterLog.length == 1 ? 'y' : 'ies'}',
+      if (steps case final stepData? when !stepData.isEmpty) ...[
+        '${stepData.days.length} '
+            'day${stepData.days.length == 1 ? '' : 's'} of steps',
+        if (stepData.walks.isNotEmpty)
+          '${stepData.walks.length} '
+              'walk${stepData.walks.length == 1 ? '' : 's'}',
+      ],
     ];
     return parts.join(' · ');
   }
@@ -66,6 +79,7 @@ class BackupService {
     required List<MedicineIntake> medicineLog,
     ThemeMode themeMode = ThemeMode.system,
     AppFont font = AppFont.system,
+    StepBackup? steps,
   }) {
     final payload = <String, dynamic>{
       'app': _appId,
@@ -81,6 +95,9 @@ class BackupService {
       'medicines': medicines.map((medicine) => medicine.toJson()).toList(),
       'waterLog': waterLog.map((entry) => entry.toJson()).toList(),
       'medicineLog': medicineLog.map((intake) => intake.toJson()).toList(),
+      // Additive like `appearance`: an older build ignores it, and a file
+      // without it leaves the step history untouched on import.
+      if (steps != null) 'steps': steps.toJson(),
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -156,7 +173,12 @@ class BackupService {
       }
     }
 
-    if (settingsJson == null && medicines.isEmpty && waterLog.isEmpty) {
+    final steps = StepBackup.tryFromJson(decoded['steps']);
+
+    if (settingsJson == null &&
+        medicines.isEmpty &&
+        waterLog.isEmpty &&
+        (steps == null || steps.isEmpty)) {
       throw BackupParseException('No settings or history found in this file.');
     }
 
@@ -169,6 +191,7 @@ class BackupService {
       schemaVersion: version,
       themeMode: _readThemeMode(decoded['appearance']),
       font: _readFont(decoded['appearance']),
+      steps: steps,
     );
   }
 

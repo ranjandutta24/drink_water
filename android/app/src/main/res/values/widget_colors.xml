@@ -17,5 +17,6 @@
     <color name="widget_aqua_wash">#FFE3F1F3</color>
     <color name="widget_on_accent">#FFFFFFFF</color>
     <color name="widget_kelp">#FF2A9D6E</color>
+    <color name="widget_kelp_wash">#FFE4F3EC</color>
     <color name="widget_clay">#FFC0563C</color>
 </resources>
