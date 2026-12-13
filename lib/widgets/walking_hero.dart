@@ -107,90 +107,162 @@ class _WalkingHeroState extends State<WalkingHero>
     final progress = widget.steps / goal;
     final size = widget.size;
     final textTheme = Theme.of(context).textTheme;
+    final countStyle = (textTheme.headlineMedium ?? const TextStyle(fontSize: 28))
+        .copyWith(
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1,
+          height: 1.05,
+          color: widget.dimmed ? palette.inkSoft : palette.ink,
+          // Fixed-width digits, so the number does not shimmy sideways as it
+          // rolls up.
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
+    final textScaler = MediaQuery.textScalerOf(context);
+    final countSize = _CountPainter.measure(
+      formatSteps(widget.steps),
+      countStyle,
+      textScaler,
+    );
+    final percent = (widget.steps * 100 / goal).round();
 
-    return SizedBox(
-      width: size + 40,
-      height: size + 40,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: progress),
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeOutCubic,
-        builder: (context, shown, child) => CustomPaint(
-          painter: _RingPainter(
-            progress: shown,
-            motion: _motion,
-            track: palette.kelp.withValues(alpha: 0.13),
-            start: palette.aqua,
-            end: palette.kelp,
-            core: palette.panel,
-            sparkle: palette.kelp,
-            dimmed: widget.dimmed,
-          ),
-          child: child,
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: size * 0.44,
-                height: size * 0.44,
-                child: CustomPaint(
-                  painter: _FigurePainter(
-                    motion: _motion,
-                    front: widget.dimmed ? palette.inkSoft : palette.kelp,
-                    back: (widget.dimmed ? palette.inkSoft : palette.kelp)
-                        .withValues(alpha: 0.38),
-                    ground: palette.hairline,
-                    shadow: palette.ink.withValues(alpha: 0.08),
-                  ),
-                ),
+    // Everything that moves here moves in *paint*, never in layout or in the
+    // widget tree: the ring, the figure, and the rolling number are all
+    // CustomPainters that tell Flutter their semantics never change. An earlier
+    // version rolled the number up as a Text and let the ring rebuild its
+    // semantics on every repaint, and recent Flutter answered that per-frame
+    // semantics churn with the `!semantics.parentDataDirty` assertion and a
+    // blank page. Accessibility gets one stable sentence instead, which is also
+    // what TalkBack should read.
+    return Semantics(
+      container: true,
+      label: widget.dimmed
+          ? 'Step counting is not on yet'
+          : '${formatSteps(widget.steps)} '
+                '${widget.steps == 1 ? 'step' : 'steps'} today, '
+                '$percent percent of your goal',
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: size + 40,
+          height: size + 40,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: progress),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.easeOutCubic,
+            builder: (context, shown, child) => CustomPaint(
+              painter: _RingPainter(
+                progress: shown,
+                motion: _motion,
+                track: palette.kelp.withValues(alpha: 0.13),
+                start: palette.aqua,
+                end: palette.kelp,
+                core: palette.panel,
+                sparkle: palette.kelp,
+                dimmed: widget.dimmed,
               ),
-              const SizedBox(height: 4),
-              // Announced once, as the real figure. The roll-up rewrites the
-              // text every frame for most of a second; left visible to
-              // accessibility, TalkBack would chase intermediate numbers and the
-              // semantics tree would churn the whole time.
-              Semantics(
-                label: '${formatSteps(widget.steps)} '
-                    '${widget.steps == 1 ? 'step' : 'steps'} today',
-                child: ExcludeSemantics(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: widget.steps.toDouble()),
-                    duration: const Duration(milliseconds: 700),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, _) => Text(
-                      formatSteps(value.round()),
-                      style: textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1,
-                        height: 1.05,
-                        color: widget.dimmed ? palette.inkSoft : palette.ink,
-                        // Fixed-width digits, so the number does not shimmy sideways
-                        // as it rolls up.
-                        fontFeatures: const [FontFeature.tabularFigures()],
+              child: child,
+            ),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: size * 0.44,
+                    height: size * 0.44,
+                    child: CustomPaint(
+                      painter: _FigurePainter(
+                        motion: _motion,
+                        front: widget.dimmed ? palette.inkSoft : palette.kelp,
+                        back: (widget.dimmed ? palette.inkSoft : palette.kelp)
+                            .withValues(alpha: 0.38),
+                        ground: palette.hairline,
+                        shadow: palette.ink.withValues(alpha: 0.08),
                       ),
                     ),
                   ),
-                ),
-              ),
-              ExcludeSemantics(
-                child: Text(
-                  widget.steps == 1 ? 'step' : 'steps',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.4,
-                    color: palette.inkSoft,
+                  const SizedBox(height: 4),
+                  // Sized from the final figure, so the box never changes size
+                  // while the number rolls — no relayout, only repaint.
+                  SizedBox(
+                    width: countSize.width,
+                    height: countSize.height,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: widget.steps.toDouble()),
+                      duration: const Duration(milliseconds: 700),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) => CustomPaint(
+                        painter: _CountPainter(
+                          text: formatSteps(value.round()),
+                          style: countStyle,
+                          textScaler: textScaler,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  Text(
+                    widget.steps == 1 ? 'step' : 'steps',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                      color: palette.inkSoft,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The rolling step count, drawn rather than laid out as a Text.
+///
+/// A Text whose string changes every frame relayouts and re-announces its
+/// semantics every frame; this repaints and does nothing else.
+class _CountPainter extends CustomPainter {
+  _CountPainter({required this.text, required this.style, required this.textScaler});
+
+  final String text;
+  final TextStyle style;
+  final TextScaler textScaler;
+
+  static Size measure(String text, TextStyle style, TextScaler textScaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final size = painter.size;
+    painter.dispose();
+    // A digit of slack, so a count rolling *down* (the day turned over) never
+    // draws past the box it was given.
+    return Size(size.width + size.height * 0.6, size.height);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    painter.paint(
+      canvas,
+      Offset((size.width - painter.width) / 2, (size.height - painter.height) / 2),
+    );
+    painter.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_CountPainter old) =>
+      old.text != text || old.style != style || old.textScaler != textScaler;
+
+  @override
+  bool shouldRebuildSemantics(_CountPainter old) => false;
 }
 
 /// The goal ring, with a glowing tip and, once the goal is met, a slow sparkle.
@@ -293,6 +365,11 @@ class _RingPainter extends CustomPainter {
       old.track != track ||
       old.start != start ||
       old.end != end;
+
+  /// Decoration only: no semantics to rebuild, ever. Left to its default this
+  /// would follow [shouldRepaint] and churn the semantics tree every frame.
+  @override
+  bool shouldRebuildSemantics(_RingPainter old) => false;
 }
 
 /// A side-on walker, built from strokes.
@@ -454,4 +531,9 @@ class _FigurePainter extends CustomPainter {
   @override
   bool shouldRepaint(_FigurePainter old) =>
       old.front != front || old.back != back || old.ground != ground;
+
+  /// Decoration only: no semantics to rebuild, ever. Left to its default this
+  /// would follow [shouldRepaint] and churn the semantics tree every frame.
+  @override
+  bool shouldRebuildSemantics(_FigurePainter old) => false;
 }

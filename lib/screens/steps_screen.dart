@@ -663,7 +663,8 @@ class _WeekPanel extends StatelessWidget {
                       Expanded(
                         child: _DayBar(
                           day: day,
-                          height: day.steps / ceiling * _barHeight,
+                          fraction: day.steps / ceiling,
+                          maxHeight: _barHeight,
                           selected: _sameDay(day.date, selected),
                           today: _sameDay(day.date, DateTime.now()),
                           onTap: () => onSelect(day.date),
@@ -683,14 +684,18 @@ class _WeekPanel extends StatelessWidget {
 class _DayBar extends StatelessWidget {
   const _DayBar({
     required this.day,
-    required this.height,
+    required this.fraction,
+    required this.maxHeight,
     required this.selected,
     required this.today,
     required this.onTap,
   });
 
   final StepDay day;
-  final double height;
+
+  /// Of the chart's ceiling, 0..1.
+  final double fraction;
+  final double maxHeight;
   final bool selected;
   final bool today;
   final VoidCallback onTap;
@@ -700,10 +705,16 @@ class _DayBar extends StatelessWidget {
     final palette = AppColors.of(context);
     final colour = day.goalMet ? palette.kelp : palette.aqua;
 
+    // One static node per bar: the label says it all, and excludeSemantics keeps
+    // the weekday text and the ink well from adding fragments of their own. The
+    // tap is restated here because excluding the children also excludes the
+    // InkWell's action.
     return Semantics(
       button: true,
       selected: selected,
       label: '${formatDayLabel(day.date)}, ${formatSteps(day.steps)} steps',
+      onTap: onTap,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
@@ -712,15 +723,22 @@ class _DayBar extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: height),
-                duration: const Duration(milliseconds: 600),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) => Container(
-                  height: value.clamp(day.steps > 0 ? 3.0 : 0.0, 1000.0),
-                  decoration: BoxDecoration(
-                    color: selected ? colour : colour.withValues(alpha: 0.55),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+              // A fixed-size box whose fill grows in paint. Animating the
+              // box's own height relaid the column out every frame, which is
+              // exactly the per-frame churn the Steps page now avoids.
+              SizedBox(
+                height: maxHeight,
+                width: double.infinity,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: fraction.clamp(0.0, 1.0)),
+                  duration: const Duration(milliseconds: 600),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, _) => CustomPaint(
+                    painter: _BarPainter(
+                      fraction: value,
+                      visible: day.steps > 0,
+                      colour: selected ? colour : colour.withValues(alpha: 0.55),
+                    ),
                   ),
                 ),
               ),
@@ -785,6 +803,42 @@ class _DashPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashPainter old) => old.color != color;
+
+  @override
+  bool shouldRebuildSemantics(_DashPainter old) => false;
+}
+
+/// One bar, filled from the bottom.
+class _BarPainter extends CustomPainter {
+  _BarPainter({required this.fraction, required this.visible, required this.colour});
+
+  final double fraction;
+
+  /// Any steps at all get a sliver, so a 40-step day is not drawn as nothing.
+  final bool visible;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!visible) return;
+    final height = (size.height * fraction).clamp(3.0, size.height);
+    final rect = Rect.fromLTWH(0, size.height - height, size.width, height);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        rect,
+        topLeft: const Radius.circular(6),
+        topRight: const Radius.circular(6),
+      ),
+      Paint()..color = colour,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BarPainter old) =>
+      old.fraction != fraction || old.visible != visible || old.colour != colour;
+
+  @override
+  bool shouldRebuildSemantics(_BarPainter old) => false;
 }
 
 // --- Walk recorder ------------------------------------------------------------
