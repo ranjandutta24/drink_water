@@ -210,6 +210,7 @@ class _StepsScreenState extends State<StepsScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: _inlineFilled,
             child: const Text('Open settings'),
           ),
         ],
@@ -887,6 +888,7 @@ class _WalkRecorderCard extends StatelessWidget {
             const SizedBox(width: 10),
             FilledButton.icon(
               onPressed: busy ? null : onStart,
+              style: _inlineFilled,
               icon: const Icon(Icons.play_arrow_rounded),
               label: const Text('Start'),
             ),
@@ -967,12 +969,14 @@ class _WalkRecorderCard extends StatelessWidget {
               if (walk.interrupted) ...[
                 OutlinedButton(
                   onPressed: busy ? null : onStart,
+                  style: _inlineOutlined,
                   child: const Text('Carry on'),
                 ),
                 const SizedBox(width: 8),
               ],
               FilledButton.icon(
                 onPressed: busy ? null : onFinish,
+                style: _inlineFilled,
                 icon: const Icon(Icons.stop_rounded),
                 label: const Text('Finish walk'),
               ),
@@ -1352,3 +1356,17 @@ class _StepSettingsSheetState extends State<_StepSettingsSheet> {
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// The app theme gives filled and outlined buttons `Size.fromHeight(52)` as a
+/// minimum, i.e. full width — right for the stacked buttons elsewhere, but a
+/// button inside a Row then asks for infinite width and cannot be laid out at
+/// all. That layout failure is what surfaced as the `!semantics.parentDataDirty`
+/// assertion and a blank Steps page. Every button that sits in a Row on this
+/// page uses one of these instead.
+final ButtonStyle _inlineFilled = FilledButton.styleFrom(
+  minimumSize: const Size(0, 44),
+);
+
+final ButtonStyle _inlineOutlined = OutlinedButton.styleFrom(
+  minimumSize: const Size(0, 44),
+);
