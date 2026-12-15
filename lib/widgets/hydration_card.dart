@@ -57,7 +57,7 @@ class HydrationCard extends StatelessWidget {
               ),
               SizedBox(width: 7 * scale),
               Text(
-                'Drink Water',
+                'Daily Dose',
                 style: TextStyle(
                   fontSize: 13 * scale,
                   fontWeight: FontWeight.w700,

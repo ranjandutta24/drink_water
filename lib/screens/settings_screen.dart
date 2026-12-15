@@ -726,7 +726,7 @@ class _AboutPanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Drink Water', style: text.titleMedium),
+                    Text('Daily Dose', style: text.titleMedium),
                     const SizedBox(height: 2),
                     Text('Version $kAppVersion', style: text.bodySmall),
                   ],
@@ -736,8 +736,9 @@ class _AboutPanel extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'A quiet companion for two habits that are easy to forget: drinking '
-            'enough water and taking your medicine on time.',
+            'A quiet companion for three daily habits that are easy to let '
+            'slip: drinking enough water, taking your medicine on time, and '
+            'getting your steps in.',
             style: text.bodyMedium,
           ),
           const SizedBox(height: 10),

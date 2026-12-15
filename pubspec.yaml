@@ -1,5 +1,5 @@
 name: drink_water
-description: "Hydration and medicine reminders that work entirely on-device."
+description: "Daily Dose — water, medicine and step tracking that works entirely on-device."
 publish_to: "none"
 
 version: 1.0.0+1

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The plate behind the adaptive icon's foreground. Kept white in both
-         light and dark mode: the artwork is mid-blue and green, which needs a
-         bright ground to stay legible at 48dp. -->
-    <color name="ic_launcher_background">#FFFFFFFF</color>
+    <!-- The icon's navy, kept as a colour for anything that wants one flat value
+         (the adaptive icon itself uses drawable/ic_launcher_plate.xml). -->
+    <color name="ic_launcher_background">#FF0F2A3A</color>
 </resources>

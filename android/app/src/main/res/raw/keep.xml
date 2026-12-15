@@ -12,5 +12,5 @@
   future move to a runtime-resolved name cannot silently break the sound.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_notification,@raw/water_swallow,@mipmap/ic_launcher,@mipmap/ic_launcher_round,@mipmap/ic_launcher_foreground,@mipmap/ic_launcher_monochrome"
+    tools:keep="@drawable/ic_notification,@raw/water_swallow,@mipmap/ic_launcher,@mipmap/ic_launcher_round,@mipmap/ic_launcher_foreground,@mipmap/ic_launcher_monochrome,@drawable/ic_launcher_plate"
     tools:shrinkMode="safe" />

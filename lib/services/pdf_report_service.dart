@@ -42,7 +42,7 @@ class PdfReportService {
     final theme = await _theme();
     final document = pw.Document(
       title: 'Hydration report — ${report.label}',
-      creator: 'Drink Water',
+      creator: 'Daily Dose',
     );
 
     document.addPage(
@@ -140,7 +140,7 @@ class PdfReportService {
             borderRadius: pw.BorderRadius.circular(6),
           ),
           child: pw.Text(
-            'Drink Water',
+            'Daily Dose',
             style: pw.TextStyle(
               fontSize: 10,
               fontWeight: pw.FontWeight.bold,

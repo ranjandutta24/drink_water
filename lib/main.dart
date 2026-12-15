@@ -100,7 +100,7 @@ class _Frame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Drink Water',
+      title: 'Daily Dose',
       debugShowCheckedModeBanner: false,
       theme: _lightTheme(font),
       darkTheme: _darkTheme(font),

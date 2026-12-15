@@ -116,7 +116,7 @@ class _DrawerHeader extends StatelessWidget {
               ),
               const SizedBox(width: 11),
               Text(
-                'Drink Water',
+                'Daily Dose',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
